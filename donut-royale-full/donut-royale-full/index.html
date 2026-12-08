@@ -2557,6 +2557,7 @@ aside .winter{box-shadow:inset 0 1px #fff2,0 10px 30px #0005,0 0 19px #e1bd7226}
 .invite-actions button{border:0;border-radius:8px;padding:12px 16px;background:#f4d399;color:#1d2529;font-weight:800}
 @media(max-width:580px){.header-account .invite-header{font-size:10px;padding:7px 5px}}
 @media(max-width:420px){#account>span{display:none}}
+#botFunds{display:block;color:#ffdc92;margin-top:3px;font-variant-numeric:tabular-nums}
 </style>
 <link rel="stylesheet" href="/arcade-plus.css">
 
@@ -2607,7 +2608,7 @@ header{box-shadow:inset 0 4px #e9c77c,inset 0 -4px #b52b42!important;background-
     <button type="button" id="walletNav" class="wallet-nav" aria-label="Open wallet and cashier"><span aria-hidden="true">◈</span> WALLET <span> / CASHIER</span></button>
     <span class="bot-header-status is-checking" id="botHeaderStatus" role="status" aria-live="polite" aria-atomic="true" title="Checking Minecraft bot connection">
       <span class="bot-status-dot" aria-hidden="true"></span>
-      <span id="botHeaderStatusText">CHECKING...</span>
+      <span><span id="botHeaderStatusText">CHECKING...</span><span id="botFunds" hidden></span></span>
     </span>
   </div>
   <div class="header-account"><a class="invite-header" href="#500k-free">500K FREE</a><div class="balance-stack"><span class="balance-caption">YOUR CREDITS</span><span class="balance-line"><span aria-hidden="true">🪙</span> <span id="topBalance">0</span></span></div><span id="account"></span></div>
@@ -3539,6 +3540,9 @@ $("authForm").onsubmit = async e => {
 async function refresh(){
   const result = await api("me");
   me = result.user || null;
+  $("botFunds").hidden=true;
+  $("botFunds").textContent="";
+  void refreshWalletBotStatus();
 
   $("auth").hidden=!!me;
   document.body.classList.toggle("auth-locked",!me);
@@ -5230,6 +5234,10 @@ function renderWalletStatus(){
   badge.classList.toggle("is-online",online);
   badge.classList.toggle("is-offline",walletBot.checked && !online);
   badgeText.textContent=!walletBot.checked?"CHECKING...":online?"BOT ONLINE":"BOT OFFLINE";
+  const funds=$("botFunds");
+  const amount=walletBot.balance;
+  funds.hidden=!(online && amount && ["admin","owner"].includes(me?.role));
+  funds.textContent=funds.hidden ? "" : "$"+amount.replace(/^[0-9]+/, digits=>BigInt(digits).toLocaleString("en-US"));
   badge.title=!walletBot.checked
     ?"Checking Minecraft bot connection"
     :online?"Minecraft bot is connected":"Minecraft bot is disconnected; deposits and withdrawals may be unavailable";
@@ -5284,6 +5292,7 @@ async function refreshWalletBotStatus(){
     walletBot={
       checked:true,
       online:result.online===true,
+      balance:result.bot_balance,
       withdraw_automatic:result.withdraw_automatic===true,
       deposit_automatic:result.deposit_automatic===true
     };

@@ -665,11 +665,16 @@ class Handler(BaseHTTPRequestHandler):
         path = urlparse(self.path).path
         if path == "/api/bot/status":
             online = (time.monotonic() - BOT_POLL_STATE["last_seen"]) < 50
-            return self.send_json(200, {
+            status = {
                 "online": bool(online),
                 "withdraw_automatic": bool(withdrawal_config()),
                 "deposit_automatic": os.getenv("AUTO_DEPOSIT_ENABLED") == "1"
-            })
+            }
+            user = self.me()
+            if user and user["role"] in ("admin", "owner"):
+                sample = BOT_POLL_STATE.get("balance")
+                status["bot_balance"] = sample[1] if online and sample and time.monotonic()-sample[0] < 75 else None
+            return self.send_json(200, status)
         if path == "/api/deposits/status":
             active = (os.getenv("AUTO_DEPOSIT_ENABLED") == "1"
                       and bool(os.getenv("AUTO_DEPOSIT_START_UTC")))
@@ -1043,6 +1048,15 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         path = urlparse(self.path).path
+        if path == "/api/bot/balance":
+            expected = os.getenv("BOT_API_KEY", "")
+            if not expected or not hmac.compare_digest(self.headers.get("X-Bot-Api-Key", ""), expected):
+                return self.fail(401, "Unauthorized")
+            amount = self.payload().get("amount")
+            if not isinstance(amount, str) or not re.fullmatch(r"[0-9]{1,24}(?:[.][0-9]{1,12})?", amount):
+                return self.fail(400, "Invalid balance")
+            BOT_POLL_STATE["balance"] = (time.monotonic(), amount)
+            return self.send_json(200, {"ok": True})
         if path in ("/api/bot/withdrawals/claim", "/api/bot/withdrawals/result"):
             expected = os.getenv("BOT_API_KEY", "")
             provided = self.headers.get("X-Bot-Api-Key", "")

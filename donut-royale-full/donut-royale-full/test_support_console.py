@@ -147,6 +147,25 @@ class SupportConsoleTests(unittest.TestCase):
         self.assertEqual(status,200)
         self.assertNotIn("handled",list_response["tickets"][0])
 
+    def test_bot_balance_is_fresh_and_staff_only(self):
+        import time
+        state = server.BOT_POLL_STATE.copy()
+        try:
+            server.BOT_POLL_STATE["last_seen"] = time.monotonic()
+            path = "/api/bot/balance"
+            payload = {"amount": "83247150"}
+            self.assertEqual(self.request("POST", path, body=payload)[0], 401)
+            self.assertEqual(self.request("POST", path, body=payload, bot_key=os.environ["BOT_API_KEY"])[0], 200)
+            for person in (None, "TicketPlayer"):
+                self.assertNotIn("bot_balance", self.request("GET", "/api/bot/status", person)[1])
+            for person in ("TicketAdmin", "TicketOwner"):
+                self.assertEqual(self.request("GET", "/api/bot/status", person)[1]["bot_balance"], "83247150")
+            server.BOT_POLL_STATE["balance"] = (time.monotonic()-90, "83247150")
+            self.assertIsNone(self.request("GET", "/api/bot/status", "TicketAdmin")[1]["bot_balance"])
+        finally:
+            server.BOT_POLL_STATE.clear()
+            server.BOT_POLL_STATE.update(state)
+
     def test_cmd_is_read_only_and_role_restricted(self):
         path="/api/staff/console"
         self.assertEqual(self.request("GET",path,"TicketPlayer")[0],403)
